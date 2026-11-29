@@ -9925,7 +9925,11 @@ window.THREE.GLTFLoader = GLTFLoader;
   const HEADING_LOOK_M = 1.5;
   const SHORT_MOVE_M = 20;       // короткий перелёт (сдвиг камеры меньше): просто сдвиг и поворот, 0,8–1,2 с
   const SHORT_MIN_S = 0.8;
-  const SIDE_MAX_M = 60;         // обход здания сбоку — не дальше    // курс фигуры — по хорде ±1,5 м (без рывков на изломах тропы)
+  const SIDE_MAX_M = 60;         // обход здания сбоку — не дальше
+  const BIG_RISE_M = 40;         // большой перелёт: перепад высоты камеры больше…
+  const BIG_MOVE_M = 150;        // …или сдвиг больше
+  const BIG_MIN_S = 2.5;
+  const BIG_MAX_S = 3.5;    // курс фигуры — по хорде ±1,5 м (без рывков на изломах тропы)
 
   /** Blender (x, y, z; Z вверх) → three (x, z, −y; Y вверх). */
   const fromBlender = (p) => [p[0], p[2], -p[1]];
@@ -9964,7 +9968,15 @@ window.THREE.GLTFLoader = GLTFLoader;
     const pa = fromOrbit(a).pos, pb = fromOrbit(b).pos;
     const move = Math.hypot(pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]);
     if (move < SHORT_MOVE_M) return SHORT_MIN_S + (FLIGHT_MIN_S - SHORT_MIN_S) * (move / SHORT_MOVE_M);
+    // большой перелёт (пользователь: «резко взлетает и резко садится»): дольше, 2,5–3,5 с, синус — мягкий старт и посадка
+    if (isBig(a, b)) return Math.min(BIG_MAX_S, BIG_MIN_S + (move - BIG_MOVE_M) / 400);
     return longFlightSeconds(a, b);
+  }
+
+  /** Большой перелёт: перепад высоты камеры или сдвиг большие — в середине кадр растворяется (live3d-stage). */
+  function isBig(a, b) {
+    const pa = fromOrbit(a).pos, pb = fromOrbit(b).pos;
+    return Math.abs(pb[1] - pa[1]) > BIG_RISE_M || Math.hypot(pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]) > BIG_MOVE_M;
   }
 
   function longFlightSeconds(a, b) {
@@ -10033,7 +10045,7 @@ window.THREE.GLTFLoader = GLTFLoader;
     } };
   }
 
-  KM.live3dMath = Object.freeze({ flightPath, DEG, fromBlender, sine, smoothstep, wrapPi, toOrbit, fromOrbit, orbitAt, flightSeconds, breathAt, path, snap, FLIGHT_MIN_S, FLIGHT_MAX_S });
+  KM.live3dMath = Object.freeze({ flightPath, isBig, DEG, fromBlender, sine, smoothstep, wrapPi, toOrbit, fromOrbit, orbitAt, flightSeconds, breathAt, path, snap, FLIGHT_MIN_S, FLIGHT_MAX_S });
   if (typeof module !== 'undefined') module.exports = KM.live3dMath;
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -10698,7 +10710,8 @@ window.THREE.GLTFLoader = GLTFLoader;
   const SHADOW_RADIUS_MAX = 260;        // м: область карты теней вокруг целей камер
   const FADE_NODE_S = 0.6;              // растворение узлов show/hide бита
   const BANNER_WAVE = 0.22;             // м: размах волны стяга у свободного края
-  const FOG_EDGE_K = 0.9;               // дымка густеет к краю дальнего рельефа: края земли не видно
+  const FOG_EDGE_K = 0.9;
+  const DISPOSE_DELAY_MS = 2500;        // смена эпохи: прежняя сцена освобождается после въезда жетонов               // дымка густеет к краю дальнего рельефа: края земли не видно
   const SKY_VS = 'varying vec3 vDir;\nvoid main() { vDir = normalize(position); vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }';
   // небо (30.11, пользователь: «почему белое?»): голубое, у горизонта светлее в дымке, вверху насыщенное;
   // объёмные мягкие облака (fbm, светлый верх и сероватый низ) медленно плывут
@@ -10968,7 +10981,10 @@ window.THREE.GLTFLoader = GLTFLoader;
     function activate(epoch) {
       if (world && world.epoch === epoch) return true;
       if (!next || next.epoch !== epoch) return false;
-      disposeWorld(world);
+      // прежняя сцена освобождается позже, после растворения: освобождение видеопамяти — длинный кадр,
+      // а жетоны в это время въезжают на места (на смене эпохи шли ступеньками до 370 px)
+      const old = world;
+      setTimeout(() => disposeWorld(old), DISPOSE_DELAY_MS);
       world = next;
       next = null;
       return true;
@@ -11371,6 +11387,10 @@ window.THREE.GLTFLoader = GLTFLoader;
   const STAGE_K = 0.8;              // масштаб узлов на сцене при высоте окна 860 (как story-stage.js)
   const STAGE_REF_H = 860;
   const TRACK_FPS = 120;
+  const BIG_DIP = 0.75;             // большой перелёт: прозрачность холста в середине (бумага проступает)
+  const LEADER_MIN_PX = 40;         // жетон дальше от точки модели — к ней выноска
+  const AREA_KEEP_PX = 34;          // вид сверху (region): пятно вокруг якоря и полоса вдоль рельсов — не под жетонами
+  const AREA_EPOCHS = new Set(['region']);
   const TRACK_OFF = 0.25;           // трек дальше четверти окна за краем — узел без трека (скольжение к месту)            // треки якорей перелёта: хватает и для 120 Гц
   const FOLLOW_DELAY_MS = 1400;     // жетоны идут за дыханием после прихода на место (переходы 0,9 и 1,2 с уже кончились)
   const HIDE_STOP_MS = 1100;        // слой погас (0,9 с) — кадры больше не рисуются
@@ -11442,8 +11462,11 @@ window.THREE.GLTFLoader = GLTFLoader;
       const u = Math.max(0, Math.min(1, (now - flight.t0) / (c.dur * 1000)));
       cur = c.path.at(u);
       sc.setOrbit(cur);
+      // большой перелёт: в середине кадр растворяется и проявляется (fade out → fade in), без резкого взлёта
+      if (c.big) sc.el.style.opacity = (1 - BIG_DIP * Math.sin(Math.PI * u)).toFixed(3);
       flight.onFrame(u * (c.frames - 1)); // дробный кадр трека: жетоны точно с моделью
       if (u < 1) return;
+      if (c.big) sc.el.style.removeProperty('opacity');
       const done = flight.onDone;
       flight = null;
       rest = c.b;
@@ -11616,8 +11639,15 @@ window.THREE.GLTFLoader = GLTFLoader;
 
     function keepOutBoxes(beat) {
       if (!beat || !liveFor(beat)) return fallback && beat ? fallback.keepOutBoxes(beat) : [];
-      const b = W(beat).fmt.beats.get(keyOf(beat));
-      return b ? sc.keepOutBoxes(b.keepOut, poseOf(beat), W(beat)) : [];
+      const w = W(beat), b = w.fmt.beats.get(keyOf(beat));
+      const boxes = b ? sc.keepOutBoxes(b.keepOut, poseOf(beat), w) : [];
+      if (!AREA_EPOCHS.has(w.epoch)) return boxes;
+      // вид сверху: город, станции и сама магистраль должны быть видны — жетоны встают в стороне, с выноской
+      const around = (p3, r) => { const q = sc.project(p3, poseOf(beat)); return q.vis ? [{ x0: q.x - r, y0: q.y - r, x1: q.x + r, y1: q.y + r }] : []; };
+      const pts = [];
+      w.fmt.anchors.forEach((p3) => pts.push(...around(p3, AREA_KEEP_PX * 1.6)));
+      w.fmt.paths.filter((p) => (p.actors || []).some((a) => a.kind === 'train')).forEach((p) => p.pts.forEach((p3, i) => { if (i % 3 === 0) pts.push(...around(p3, AREA_KEEP_PX * 0.5)); }));
+      return boxes.concat(pts);
     }
 
     /** Выноски бита + следование за дыханием (at — где узлы встали после правил раскладки). */
@@ -11635,7 +11665,8 @@ window.THREE.GLTFLoader = GLTFLoader;
         const pl = placeOf(beat, id), pt = at && at.get(id);
         if (!pl || !pt) return;
         const anchor = anchorOf(keyOf(beat), id);
-        const leader = pl.leader && !!anchor;
+        const ap = anchor && point(beat, anchor);
+        const leader = !!anchor && (pl.leader || (!!ap && ap.vis && Math.hypot(ap.x - pt.x, ap.y - pt.y) > LEADER_MIN_PX && AREA_EPOCHS.has(W(beat).epoch)));
         const base = sc.project(pl.p3, poseOf(beat));
         // за дыханием идут только якоря в кадре: якорь сбоку от камеры от поворота на десятую градуса уезжает на пиксели,
         // а его жетон и так прижат раскладкой к краю — он стоит
@@ -11680,7 +11711,7 @@ window.THREE.GLTFLoader = GLTFLoader;
         }
         anchors[id] = tr;
       });
-      pending = Object.freeze({ live: true, a, b, path, dur, frames, fps: TRACK_FPS, anchors, size: [window.innerWidth, window.innerHeight], key: keyOf(beat) });
+      pending = Object.freeze({ live: true, a, b, path, big: M.isBig(a, b), dur, frames, fps: TRACK_FPS, anchors, size: [window.innerWidth, window.innerHeight], key: keyOf(beat) });
       return pending;
     }
 
@@ -11703,6 +11734,7 @@ window.THREE.GLTFLoader = GLTFLoader;
     function stopClip() {
       if (fallback) fallback.stopClip();
       if (flight) {
+        sc.el.style.removeProperty('opacity');
         rest = cur;
         restT0 = performance.now();
         flight = null;
