@@ -11391,6 +11391,8 @@ window.THREE.GLTFLoader = GLTFLoader;
   const LEADER_MIN_PX = 40;         // жетон дальше от точки модели — к ней выноска
   const AREA_KEEP_PX = 34;          // вид сверху (region): пятно вокруг якоря и полоса вдоль рельсов — не под жетонами
   const AREA_EPOCHS = new Set(['region']);
+  const FIGURE_KEEP_PX = 26;        // фигурка человека в модели: пятно вокруг якоря (выше якоря — голова)
+  const isPerson = (id) => /^p_/.test(id);
   const TRACK_OFF = 0.25;           // трек дальше четверти окна за краем — узел без трека (скольжение к месту)            // треки якорей перелёта: хватает и для 120 Гц
   const FOLLOW_DELAY_MS = 1400;     // жетоны идут за дыханием после прихода на место (переходы 0,9 и 1,2 с уже кончились)
   const HIDE_STOP_MS = 1100;        // слой погас (0,9 с) — кадры больше не рисуются
@@ -11641,6 +11643,13 @@ window.THREE.GLTFLoader = GLTFLoader;
       if (!beat || !liveFor(beat)) return fallback && beat ? fallback.keepOutBoxes(beat) : [];
       const w = W(beat), b = w.fmt.beats.get(keyOf(beat));
       const boxes = b ? sc.keepOutBoxes(b.keepOut, poseOf(beat), w) : [];
+      // фигурки людей в модели (якоря p_*) — не под жетонами: жетон героя встаёт рядом, к фигурке — выноска (30.11)
+      const key = keyOf(beat);
+      new Set(Array.from(w.fmt.anchors.keys()).concat(b ? Array.from(b.anchors.keys()) : [])).forEach((id) => {
+        if (!isPerson(id)) return;
+        const q = sc.project(anchorOf(key, id), poseOf(beat));
+        if (q.vis) boxes.push({ x0: q.x - FIGURE_KEEP_PX, x1: q.x + FIGURE_KEEP_PX, y0: q.y - FIGURE_KEEP_PX * 1.5, y1: q.y + FIGURE_KEEP_PX });
+      });
       if (!AREA_EPOCHS.has(w.epoch)) return boxes;
       // вид сверху: город, станции и сама магистраль должны быть видны — жетоны встают в стороне, с выноской
       const around = (p3, r) => { const q = sc.project(p3, poseOf(beat)); return q.vis ? [{ x0: q.x - r, y0: q.y - r, x1: q.x + r, y1: q.y + r }] : []; };
@@ -11666,7 +11675,7 @@ window.THREE.GLTFLoader = GLTFLoader;
         if (!pl || !pt) return;
         const anchor = anchorOf(keyOf(beat), id);
         const ap = anchor && point(beat, anchor);
-        const leader = !!anchor && (pl.leader || (!!ap && ap.vis && Math.hypot(ap.x - pt.x, ap.y - pt.y) > LEADER_MIN_PX && AREA_EPOCHS.has(W(beat).epoch)));
+        const leader = !!anchor && (pl.leader || (!!ap && ap.vis && Math.hypot(ap.x - pt.x, ap.y - pt.y) > LEADER_MIN_PX && (isPerson(id) || AREA_EPOCHS.has(W(beat).epoch))));
         const base = sc.project(pl.p3, poseOf(beat));
         // за дыханием идут только якоря в кадре: якорь сбоку от камеры от поворота на десятую градуса уезжает на пиксели,
         // а его жетон и так прижат раскладкой к краю — он стоит
