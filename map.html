@@ -10040,10 +10040,13 @@ window.THREE.GLTFLoader = GLTFLoader;
     const inside = (p, bx) => p[0] > bx.min.x && p[0] < bx.max.x && p[1] > bx.min.y && p[1] < bx.max.y && p[2] > bx.min.z && p[2] < bx.max.z;
     const clear = (side) => { for (let i = 1; i < N; i++) { const p = raw(i / N, side).p; if ((boxes || []).some((bx) => inside(p, bx))) return false; } return true; };
     let side = 0;
-    if (perp && !clear(0)) {
+    const hit = !clear(0);
+    if (perp && hit) {
       for (let s = 6; s <= SIDE_MAX_M && !side; s += 6) side = clear(s) ? s : clear(-s) ? -s : 0;
     }
-    return { side, at(u) {
+    // сбоку не обойти — путь сквозь здание: перелёт идёт растворением (вуаль дымки закрывает кадр в середине)
+    const blocked = hit && !side;
+    return { side, blocked, at(u) {
       const r = raw(u, side);
       return toOrbit({ pos: r.p, target: r.o.target, fovH: r.o.fov });
     } };
@@ -11391,7 +11394,7 @@ window.THREE.GLTFLoader = GLTFLoader;
   const STAGE_K = 0.8;              // масштаб узлов на сцене при высоте окна 860 (как story-stage.js)
   const STAGE_REF_H = 860;
   const TRACK_FPS = 120;
-  const BIG_DIP = 0.75;             // большой перелёт: прозрачность холста в середине (бумага проступает)
+  const BIG_DIP = 0;                // большой перелёт: без растворения — переход чистый (пользователь 30.11: «весь экран синеет — оставь переход чистым»)
   const LEADER_MIN_PX = 40;         // жетон дальше от точки модели — к ней выноска
   const AREA_KEEP_PX = 34;          // вид сверху (region): пятно вокруг якоря и полоса вдоль рельсов — не под жетонами
   const AREA_EPOCHS = new Set(['region']);
@@ -11479,7 +11482,8 @@ window.THREE.GLTFLoader = GLTFLoader;
       cur = c.path.at(u);
       sc.setOrbit(cur);
       // большой перелёт: в середине кадр растворяется и проявляется (fade out → fade in), без резкого взлёта
-      if (c.big) veil.style.opacity = (BIG_DIP * Math.sin(Math.PI * u)).toFixed(3);
+      // сквозь здание (обход невозможен) — вуаль закрывает кадр целиком в середине: стен изнутри не видно
+      if (c.big) veil.style.opacity = (c.path.blocked ? Math.min(1, 1.6 * Math.sin(Math.PI * u)) : BIG_DIP * Math.sin(Math.PI * u)).toFixed(3);
       flight.onFrame(u * (c.frames - 1)); // дробный кадр трека: жетоны точно с моделью
       if (u < 1) return;
       if (c.big) veil.style.opacity = '0';
@@ -11737,7 +11741,7 @@ window.THREE.GLTFLoader = GLTFLoader;
         }
         anchors[id] = tr;
       });
-      pending = Object.freeze({ live: true, a, b, path, big: M.isBig(a, b), dur, frames, fps: TRACK_FPS, anchors, size: [window.innerWidth, window.innerHeight], key: keyOf(beat) });
+      pending = Object.freeze({ live: true, a, b, path, big: M.isBig(a, b) || path.blocked, dur, frames, fps: TRACK_FPS, anchors, size: [window.innerWidth, window.innerHeight], key: keyOf(beat) });
       return pending;
     }
 
