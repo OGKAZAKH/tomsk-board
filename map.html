@@ -862,6 +862,9 @@ button { font: inherit; color: inherit; }
   color: rgba(42, 28, 16, 0.42); letter-spacing: 0.02em; opacity: 0; transition: opacity 0.9s ease; }
 :root.v3.mode-story .v3-yearmark.is-on { opacity: 1; }
 @media (max-width: 1300px), (max-height: 780px) { :root.v3 .v3-yearmark { top: 104px; font-size: 84px; } }
+/* s03–s10: без 2D-значков деревьев и травы вокруг ядер (слои far/front), только здание; на титуле s00 — как было */
+:root.v3 .v3-core-far, :root.v3 .v3-core-front { transition: opacity 0.6s ease; }
+:root.v3.is-core-plain .v3-core-far, :root.v3.is-core-plain .v3-core-front { opacity: 0; }
 
 </style>
 <style>
@@ -7024,7 +7027,8 @@ window.PLAN={"water":["M-1061 -952L-1029 -955L-957 -950L-947 -966L-935 -971L-927
     }
 
     /** v3: крупный год (или век) эпохи бита курсивом под картушем — на бумаге, под картой (узлы ложатся поверх). */
-    const yearMark = KM.v3 ? document.getElementById('paper').appendChild(h('div', { class: 'v3-yearmark', 'aria-hidden': 'true' })) : null;
+    // 29.11: крупный год/век убран по решению пользователя («плохо») — механизм оставлен выключенным
+    const yearMark = null;
     function setYearMark(beat) {
       if (!yearMark) return;
       // год из названия сцены («1804. …», «XVIII век. …»), иначе век из названия слоя эпохи («XIX — …» → «XIX век»)
@@ -7243,6 +7247,8 @@ window.PLAN={"water":["M-1061 -952L-1029 -955L-957 -950L-947 -966L-935 -971L-927
       hero.set(beat, animate);
       setCartouche(beat, animate);
       setYearMark(beat);
+      // s03–s10: у ядер только само здание — 2D-значки леса и травы (слои far/front) не показываются (пользователь 29.11)
+      root.classList.toggle('is-core-plain', /^s(0[3-9]|10)_/.test(beat.sceneId || ''));
       setCaption(beat.caption, animate);
       syncHeroBottom();
       setQuote(beat.quote, animate);
