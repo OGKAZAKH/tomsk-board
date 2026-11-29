@@ -10038,16 +10038,33 @@ window.THREE.GLTFLoader = GLTFLoader;
       return { o, p };
     };
     const inside = (p, bx) => p[0] > bx.min.x && p[0] < bx.max.x && p[1] > bx.min.y && p[1] < bx.max.y && p[2] > bx.min.z && p[2] < bx.max.z;
-    const clear = (side) => { for (let i = 1; i < N; i++) { const p = raw(i / N, side).p; if ((boxes || []).some((bx) => inside(p, bx))) return false; } return true; };
-    let side = 0;
-    const hit = !clear(0);
-    if (perp && hit) {
-      for (let s = 6; s <= SIDE_MAX_M && !side; s += 6) side = clear(s) ? s : clear(-s) ? -s : 0;
+    // рамки, внутри которых стоит начальная или конечная поза, — не стены (земля, общий корень сцены): иначе любой
+    // перелёт считался «сквозь здание» и закрывался вуалью (30.11: «экран синеет, опять сквозь здания»)
+    const obst = (boxes || []).filter((bx) => !inside(pA, bx) && !inside(pB, bx));
+    const hitsAt = (side, lift) => {
+      const out = [];
+      for (let i = 1; i < N; i++) {
+        const u = i / N, p = raw(u, side).p;
+        p[1] += lift * Math.sin(Math.PI * u);
+        obst.forEach((bx) => { if (inside(p, bx) && out.indexOf(bx) < 0) out.push(bx); });
+      }
+      return out;
+    };
+    let side = 0, lift = 0;
+    const first = hitsAt(0, 0);
+    if (perp && first.length) {
+      for (let s = 6; s <= SIDE_MAX_M && !side; s += 6) side = !hitsAt(s, 0).length ? s : !hitsAt(-s, 0).length ? -s : 0;
     }
-    // сбоку не обойти — путь сквозь здание: перелёт идёт растворением (вуаль дымки закрывает кадр в середине)
-    const blocked = hit && !side;
+    if (first.length && !side) {
+      // сбоку не обойти — пологий подъём ровно над крышей мешающего здания (+4 м), без растворения и без «свечек»
+      const top = Math.max(...first.map((bx) => bx.max.y)) + 4;
+      lift = Math.max(0, top - lerp(pA[1], pB[1], 0.5));
+      for (let k = 0; k < 6 && hitsAt(0, lift).length; k++) lift += 4;
+    }
+    const blocked = false; // вуаль не нужна: путь всегда обходит здания сбоку или поверх крыши
     return { side, blocked, at(u) {
       const r = raw(u, side);
+      if (lift) r.p[1] += lift * Math.sin(Math.PI * u);
       return toOrbit({ pos: r.p, target: r.o.target, fovH: r.o.fov });
     } };
   }
@@ -11405,6 +11422,8 @@ window.THREE.GLTFLoader = GLTFLoader;
   const MANUAL_PLACES = Object.freeze({
     's08_patrons/0': { p_florinsky: [0.15, 0.6], p_tsibulsky: [0.84, 0.66] },
     's08_patrons/2': { p_florinsky: [0.15, 0.6], p_tsibulsky: [0.84, 0.66] },
+    // 30.11: Обручев и Зубашев лежали друг на друге у входа ТПИ — разведены по сторонам крыльца
+    's10_tpi/1': { p_obruchev: [0.27, 0.6], p_zubashev: [0.78, 0.48] },
   });
   const TRACK_OFF = 0.25;           // трек дальше четверти окна за краем — узел без трека (скольжение к месту)            // треки якорей перелёта: хватает и для 120 Гц
   const FOLLOW_DELAY_MS = 1400;     // жетоны идут за дыханием после прихода на место (переходы 0,9 и 1,2 с уже кончились)
