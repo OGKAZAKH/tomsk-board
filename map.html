@@ -885,7 +885,7 @@ button { font: inherit; color: inherit; }
 :root.v3.is-clip #map .link { opacity: 0 !important; transition: opacity 0.25s cubic-bezier(.37,0,.63,1) !important; }
 /* титул s00 (пользователь: «линии на холме острога как в плохой игре — хочется мягкости»): запечённое ядро острога на плане
    смягчено — без чётких штрихов склона; план, жетоны и подписи как были */
-:root.v3.is-title .v3-core > img { filter: blur(1.2px) saturate(0.92) contrast(0.9); }
+:root.v3.is-title .v3-core > img { filter: none; } /* 30.11: без размытия — «мыло», острог всегда чёткий */
 /* живое 3D на экране: старые картинки-слои под холстом (панорама эпохи, ядра, стоп-кадры) погашены — сквозь растворение
    они проступали «призраком» (s02/1, 30.11). Растворение больших перелётов — вуаль цвета дымки над холстом */
 :root.v3.is-live3d #paper .era-bg, :root.v3.is-live3d .v3-cores, :root.v3.is-live3d .v3-stage { opacity: 0 !important; transition: opacity 0.6s ease !important; }
