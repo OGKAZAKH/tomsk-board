@@ -886,6 +886,10 @@ button { font: inherit; color: inherit; }
 /* титул s00 (пользователь: «линии на холме острога как в плохой игре — хочется мягкости»): запечённое ядро острога на плане
    смягчено — без чётких штрихов склона; план, жетоны и подписи как были */
 :root.v3.is-title .v3-core > img { filter: blur(1.2px) saturate(0.92) contrast(0.9); }
+/* живое 3D на экране: старые картинки-слои под холстом (панорама эпохи, ядра, стоп-кадры) погашены — сквозь растворение
+   они проступали «призраком» (s02/1, 30.11). Растворение больших перелётов — вуаль цвета дымки над холстом */
+:root.v3.is-live3d #paper .era-bg, :root.v3.is-live3d .v3-cores, :root.v3.is-live3d .v3-stage { opacity: 0 !important; transition: opacity 0.6s ease !important; }
+:root.v3 .v3-live3d-veil { position: absolute; inset: 0; background: #c4d2dc; opacity: 0; pointer-events: none; }
 
 </style>
 <style>
@@ -11414,6 +11418,10 @@ window.THREE.GLTFLoader = GLTFLoader;
     const root = document.documentElement;
     const leadersSvg = document.createElementNS(SVG_NS, 'svg');
     leadersSvg.setAttribute('class', 'v3-stage-leaders v3-live3d-leaders');
+    // вуаль растворения больших перелётов — цвет дымки над холстом (сам холст непрозрачен: под ним старые слои доски)
+    const veil = document.createElement('div');
+    veil.className = 'v3-live3d-veil';
+    sc.el.appendChild(veil);
     sc.el.appendChild(leadersSvg);
     const leaderEls = new Map();
 
@@ -11465,10 +11473,10 @@ window.THREE.GLTFLoader = GLTFLoader;
       cur = c.path.at(u);
       sc.setOrbit(cur);
       // большой перелёт: в середине кадр растворяется и проявляется (fade out → fade in), без резкого взлёта
-      if (c.big) sc.el.style.opacity = (1 - BIG_DIP * Math.sin(Math.PI * u)).toFixed(3);
+      if (c.big) veil.style.opacity = (BIG_DIP * Math.sin(Math.PI * u)).toFixed(3);
       flight.onFrame(u * (c.frames - 1)); // дробный кадр трека: жетоны точно с моделью
       if (u < 1) return;
-      if (c.big) sc.el.style.removeProperty('opacity');
+      if (c.big) veil.style.opacity = '0';
       const done = flight.onDone;
       flight = null;
       rest = c.b;
@@ -11743,7 +11751,7 @@ window.THREE.GLTFLoader = GLTFLoader;
     function stopClip() {
       if (fallback) fallback.stopClip();
       if (flight) {
-        sc.el.style.removeProperty('opacity');
+        veil.style.opacity = '0';
         rest = cur;
         restT0 = performance.now();
         flight = null;
@@ -12371,11 +12379,13 @@ window.THREE.GLTFLoader = GLTFLoader;
         const k = target.k;
         const span = { x0: (p.box.x0 - p.x) * k, x1: (p.box.x1 - p.x) * k, y0: (p.box.y0 - p.y) * k, y1: (p.box.y1 - p.y) * k };
         // бюст героя крупнее жетона: рамка — по бюсту, иначе он налезает на соседей и на здание (s08/0, 30.11)
+        // границы — экранные, относительно начала узла (getBBox не учитывает сдвиг самого бюста внутри жетона)
         const g = scene.nodes.get(id).g, bust = g.classList.contains('is-hero') && g.querySelector('.v3-bust');
-        if (bust && bust.getBBox) {
-          const r = bust.getBBox();
-          span.x0 = Math.min(span.x0, r.x * k); span.x1 = Math.max(span.x1, (r.x + r.width) * k);
-          span.y0 = Math.min(span.y0, r.y * k); span.y1 = Math.max(span.y1, (r.y + r.height) * k);
+        const m = bust && g.getScreenCTM();
+        if (bust && m) {
+          const r = bust.getBoundingClientRect(), s = k / (m.a || k);
+          span.x0 = Math.min(span.x0, (r.left - m.e) * s); span.x1 = Math.max(span.x1, (r.right - m.e) * s);
+          span.y0 = Math.min(span.y0, (r.top - m.f) * s); span.y1 = Math.max(span.y1, (r.bottom - m.f) * s);
         }
         // пересчёт того же бита без анимации (после перелёта) ставит узлы на те же места: иначе в конце полёта скачок
         const kept = !animate && placeCache.key === cacheKey ? placeCache.map.get(id) : null;
